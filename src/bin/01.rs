@@ -1,36 +1,42 @@
+use std::{cmp::Reverse, collections::HashMap};
+
 use itertools::Itertools;
 
 advent_of_code::solution!(1);
 
+fn grab_3<K: Ord>(
+    counts: HashMap<u64, usize>,
+    selection_fn: impl Fn(u64, usize) -> K,
+) -> Option<u64> {
+    let answer = counts
+        .into_iter()
+        .k_smallest_by_key(3, |&(val, count)| selection_fn(val, count))
+        .map(|(k, _)| k)
+        .product::<u64>();
+    Some(answer)
+}
+
 pub fn part_one(input: &str) -> Option<u64> {
-    let answer = input
+    let counts = input
         .trim()
         .lines()
         .map(|line| line.parse::<u64>().unwrap())
-        .counts()
-        .into_iter()
-        .sorted_by(|(_k1, v1), (_k2, v2)| v2.cmp(v1))
-        .take(3)
-        .map(|(k, _)| k)
-        .product::<u64>();
+        .counts();
 
-    Some(answer)
+    let selection_fn = |val, count| (Reverse(count), val);
+    grab_3(counts, selection_fn)
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
     // lame, part 1 but reversed
-    let answer = input
+    let counts = input
         .trim()
         .lines()
         .map(|line| line.parse::<u64>().unwrap())
-        .counts()
-        .into_iter()
-        .sorted_by(|(_k1, v1), (_k2, v2)| v1.cmp(v2))
-        .take(3)
-        .map(|(k, _)| k)
-        .product::<u64>();
+        .counts();
 
-    Some(answer)
+    let selection_fn = |key, count| (count, key);
+    grab_3(counts, selection_fn)
 }
 
 #[cfg(test)]
