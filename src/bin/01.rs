@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use itertools::Itertools;
 
 advent_of_code::solution!(1);
@@ -8,18 +6,13 @@ pub fn part_one(input: &str) -> Option<u64> {
     let answer = input
         .trim()
         .lines()
-        .fold(BTreeMap::<String, u32>::new(), |mut acc, line| {
-            acc.entry(line.to_owned())
-                .and_modify(|v| *v += 1)
-                .or_insert(0);
-            acc
-        })
+        .map(|line| line.parse::<u64>().unwrap())
+        .counts()
         .into_iter()
         .sorted_by(|(_k1, v1), (_k2, v2)| v2.cmp(v1))
         .take(3)
-        .map(|(k, _)| k.parse::<u64>().unwrap())
-        .reduce(|acc, val| acc * val)
-        .unwrap();
+        .map(|(k, _)| k)
+        .product::<u64>();
 
     Some(answer)
 }
@@ -29,18 +22,13 @@ pub fn part_two(input: &str) -> Option<u64> {
     let answer = input
         .trim()
         .lines()
-        .fold(BTreeMap::<String, u32>::new(), |mut acc, line| {
-            acc.entry(line.to_owned())
-                .and_modify(|v| *v += 1)
-                .or_insert(0);
-            acc
-        })
+        .map(|line| line.parse::<u64>().unwrap())
+        .counts()
         .into_iter()
         .sorted_by(|(_k1, v1), (_k2, v2)| v1.cmp(v2))
         .take(3)
-        .map(|(k, _)| k.parse::<u64>().unwrap())
-        .reduce(|acc, val| acc * val)
-        .unwrap();
+        .map(|(k, _)| k)
+        .product::<u64>();
 
     Some(answer)
 }
