@@ -11,8 +11,9 @@ pub fn process(input: &str) -> u64 {
     let map = BTreeMap::from([('r', 0), ('o', 1), ('y', 2), ('g', 3), ('b', 4), ('v', 5)]);
     let mut pos = 0;
     for c in input.trim().chars() {
-        let stage = pos / 6;
         let next = map[&c];
+
+        let stage = pos / 6;
         let same_stage_candidate = stage * 6 + next;
         let next_stage_candidate = (stage + 1) * 6 + next;
         pos = if pos < same_stage_candidate {
@@ -20,6 +21,9 @@ pub fn process(input: &str) -> u64 {
         } else {
             next_stage_candidate
         };
+
+        // interestingly, this branching approach is actually faster than the modular arithmetic attempt of
+        // pos += (next + 5 - pos % 6) % 6 + 1;
     }
     pos
 }
