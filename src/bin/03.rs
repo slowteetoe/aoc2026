@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::HashSet;
 
 use itertools::Itertools;
 
@@ -6,9 +6,9 @@ advent_of_code::solution!(3);
 
 #[derive(Debug, Clone)]
 pub struct Grid {
-    pub num_cols: usize,
-    pub num_rows: usize,
-    pub trees: BTreeSet<(usize, usize)>,
+    pub num_cols: isize,
+    pub num_rows: isize,
+    pub trees: HashSet<(isize, isize)>,
 }
 
 impl Grid {
@@ -33,6 +33,29 @@ impl Grid {
         }
         squares
     }
+
+    pub fn count_rotated_squares(&self) -> u64 {
+        // a square by any other name would smell as sweet
+        // with p as [top|left]most point
+        // p
+        // p + (dx, dy)
+        // p + (dx - dy, dx + dy)
+        // p + (-dy, dx)
+        let mut squares = 0;
+        for &(x, y) in &self.trees {
+            for dx in 1..self.num_cols - x {
+                for dy in 0..self.num_rows - y {
+                    if self.trees.contains(&(x + dx, y + dy))
+                        && self.trees.contains(&(x + dx - dy, y + dy + dx))
+                        && self.trees.contains(&(x - dy, y + dx))
+                    {
+                        squares += 1;
+                    }
+                }
+            }
+        }
+        squares
+    }
 }
 
 pub fn parse_input(input: &str) -> Grid {
@@ -47,17 +70,17 @@ pub fn parse_input(input: &str) -> Grid {
                 .enumerate()
                 .filter_map(|(col_idx, col)| {
                     if col == '#' {
-                        Some((col_idx, row_idx))
+                        Some((col_idx as isize, row_idx as isize))
                     } else {
                         None
                     }
                 })
                 .collect_vec()
         })
-        .collect::<BTreeSet<(usize, usize)>>();
+        .collect::<HashSet<(_, _)>>();
     Grid {
-        num_cols: cols,
-        num_rows: rows,
+        num_cols: cols as isize,
+        num_rows: rows as isize,
         trees: tree_locations,
     }
 }
@@ -69,7 +92,10 @@ pub fn part_one(input: &str) -> Option<u64> {
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    None
+    let grid = parse_input(input);
+    let result = grid.count_rotated_squares();
+    // 8038 is too high
+    Some(result)
 }
 
 #[cfg(test)]
@@ -95,7 +121,6 @@ mod tests {
 #..#",
         2
     )]
-
     pub fn test_parse(#[case] input: &str, #[case] expected: u64) {
         let grid = parse_input(input);
         let result = grid.num_squares();
@@ -108,9 +133,47 @@ mod tests {
         assert_eq!(result, None);
     }
 
-    #[test]
-    fn test_part_two() {
-        let result = part_two(&advent_of_code::template::read_file("examples", DAY));
-        assert_eq!(result, None);
+    #[rstest]
+    #[case(
+        "\
+#...#
+.....
+.....
+.....
+#...#",
+        1
+    )]
+    #[case(
+        "\
+.#...
+....#
+.....
+#....
+...#.",
+        1
+    )]
+    #[case(
+        "\
+..#..
+.....
+#...#
+.....
+..#..",
+        1
+    )]
+    #[case(
+        "\
+....#..
+.......
+#......
+.......
+......#
+.......
+..#....",
+        1
+    )]
+    fn test_part_two(#[case] input: &str, #[case] expected: u64) {
+        let result = parse_input(input).count_rotated_squares();
+        assert_eq!(result, expected);
     }
 }
