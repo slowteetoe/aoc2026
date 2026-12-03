@@ -1,33 +1,38 @@
-use std::collections::HashSet;
-
-use itertools::Itertools;
+use bitvec::vec::BitVec;
 
 advent_of_code::solution!(3);
-
 #[derive(Debug, Clone)]
 pub struct Grid {
     pub num_cols: isize,
     pub num_rows: isize,
-    pub trees: HashSet<(isize, isize)>,
+    pub trees: BitVec,
 }
 
 impl Grid {
+    fn contains(&self, x: isize, y: isize) -> bool {
+        // check x and y separately, before computing the index
+        (0..self.num_cols).contains(&x)
+            && (0..self.num_rows).contains(&y)
+            && self.trees[(y * self.num_cols + x) as usize]
+    }
+
+    /// (x, y) of every tree
+    fn positions(&self) -> impl Iterator<Item = (isize, isize)> + '_ {
+        self.trees.iter_ones().map(move |i| {
+            let i = i as isize;
+            (i % self.num_cols, i / self.num_cols)
+        })
+    }
+
     pub fn num_squares(&self) -> u64 {
         let mut squares = 0;
-        for row in 0..self.num_rows {
-            for col in 0..self.num_cols {
-                if self.trees.contains(&(col, row)) {
-                    // println!("checking for squares starting from {col},{row}");
-                    for delta in 1..self.num_cols - col {
-                        // println!("checking delta of {delta}");
-                        if self.trees.contains(&(col + delta, row))
-                            && self.trees.contains(&(col, row + delta))
-                            && self.trees.contains(&(col + delta, row + delta))
-                        {
-                            // println!("square found (using +{delta})");
-                            squares += 1;
-                        }
-                    }
+        for (x, y) in self.positions() {
+            for delta in 1..self.num_cols - x {
+                if self.contains(x + delta, y)
+                    && self.contains(x, y + delta)
+                    && self.contains(x + delta, y + delta)
+                {
+                    squares += 1;
                 }
             }
         }
@@ -42,12 +47,14 @@ impl Grid {
         // p + (dx - dy, dx + dy)
         // p + (-dy, dx)
         let mut squares = 0;
-        for &(x, y) in &self.trees {
-            for dx in 1..self.num_cols - x {
-                for dy in 0..self.num_rows - y {
-                    if self.trees.contains(&(x + dx, y + dy))
-                        && self.trees.contains(&(x + dx - dy, y + dy + dx))
-                        && self.trees.contains(&(x - dy, y + dx))
+        for (x, y) in self.positions() {
+            let below = self.num_rows - 1 - y;
+            let right = self.num_cols - 1 - x;
+            for dy in 0..=x.min(below) {
+                for dx in 1..=right.min(below - dy) {
+                    if self.contains(x + dx, y + dy)
+                        && self.contains(x + dx - dy, y + dy + dx)
+                        && self.contains(x - dy, y + dx)
                     {
                         squares += 1;
                     }
@@ -59,29 +66,17 @@ impl Grid {
 }
 
 pub fn parse_input(input: &str) -> Grid {
-    let rows = input.trim().lines().count();
-    let cols = input.trim().lines().next().unwrap().len();
-    let tree_locations = input
-        .trim()
+    let input = input.trim();
+    let num_rows = input.lines().count() as isize;
+    let num_cols = input.lines().next().unwrap().len() as isize;
+    let trees = input
         .lines()
-        .enumerate()
-        .flat_map(|(row_idx, row)| {
-            row.chars()
-                .enumerate()
-                .filter_map(|(col_idx, col)| {
-                    if col == '#' {
-                        Some((col_idx as isize, row_idx as isize))
-                    } else {
-                        None
-                    }
-                })
-                .collect_vec()
-        })
-        .collect::<HashSet<(_, _)>>();
+        .flat_map(|row| row.chars().map(|c| c == '#'))
+        .collect::<BitVec>();
     Grid {
-        num_cols: cols as isize,
-        num_rows: rows as isize,
-        trees: tree_locations,
+        num_cols,
+        num_rows,
+        trees,
     }
 }
 

@@ -13,9 +13,9 @@ Solutions for [Advent of Code](https://adventofcode.com/) in [Rust](https://www.
 | :---: | :---: | :---:  |
 | [Day 1](./src/bin/01.rs) | `48.3µs` | `48.4µs` |
 | [Day 2](./src/bin/02.rs) | `2.6µs` | `9.6µs` |
-| [Day 3](./src/bin/03.rs) | `1.5ms` | `69.3ms` |
+| [Day 3](./src/bin/03.rs) | `228.3µs` | `5.2ms` |
 
-**Total: 70.91ms**
+**Total: 5.54ms**
 <!--- benchmarking table --->
 
 ---

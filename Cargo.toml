@@ -21,6 +21,7 @@ test_lib = []
 
 [dependencies]
 anyhow = "1.0.105"
+bitvec = "1.1.1"
 
 # Template dependencies
 chrono = { version = "0.4.38", optional = true }
