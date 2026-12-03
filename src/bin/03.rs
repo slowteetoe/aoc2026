@@ -1,4 +1,5 @@
 use bitvec::vec::BitVec;
+use rayon::prelude::*;
 
 advent_of_code::solution!(3);
 #[derive(Debug, Clone)]
@@ -46,22 +47,26 @@ impl Grid {
         // p + (dx, dy)
         // p + (dx - dy, dx + dy)
         // p + (-dy, dx)
-        let mut squares = 0;
-        for (x, y) in self.positions() {
-            let below = self.num_rows - 1 - y;
-            let right = self.num_cols - 1 - x;
-            for dy in 0..=x.min(below) {
-                for dx in 1..=right.min(below - dy) {
-                    if self.contains(x + dx, y + dy)
-                        && self.contains(x + dx - dy, y + dy + dx)
-                        && self.contains(x - dy, y + dx)
-                    {
-                        squares += 1;
+        self.positions()
+            .collect::<Vec<_>>()
+            .into_par_iter()
+            .map(|(x, y)| {
+                let below = self.num_rows - 1 - y;
+                let right = self.num_cols - 1 - x;
+                let mut squares = 0;
+                for dy in 0..=x.min(below) {
+                    for dx in 1..=right.min(below - dy) {
+                        if self.contains(x + dx, y + dy)
+                            && self.contains(x + dx - dy, y + dy + dx)
+                            && self.contains(x - dy, y + dx)
+                        {
+                            squares += 1;
+                        }
                     }
                 }
-            }
-        }
-        squares
+                squares
+            })
+            .sum()
     }
 }
 

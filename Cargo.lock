@@ -28,6 +28,7 @@ dependencies = [
  "itertools",
  "petgraph",
  "pico-args",
+ "rayon",
  "rstest",
  "tinyjson",
 ]
