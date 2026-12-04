@@ -27,12 +27,14 @@ pub fn part_one(input: &str) -> Option<u64> {
         .lines()
         .map(|line| find_instruction_length(line.as_bytes()) as u64)
         .sum();
-    // 24002 is too high
     Some(answer)
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    None
+    let big_barcode = input.replace("\n", "");
+    // dbg!(&big_barcode);
+    let answer = find_instruction_length(big_barcode.as_bytes()) as u64;
+    Some(answer)
 }
 
 #[cfg(test)]
