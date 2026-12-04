@@ -1,3 +1,5 @@
+use rayon::prelude::*;
+
 advent_of_code::solution!(4);
 
 pub fn find_instruction_length(barcode: &[u8]) -> usize {
@@ -24,7 +26,7 @@ fn fits(barcode: &[u8], instr_count: usize) -> bool {
 pub fn part_one(input: &str) -> Option<u64> {
     let answer = input
         .trim()
-        .lines()
+        .par_lines()
         .map(|line| find_instruction_length(line.as_bytes()) as u64)
         .sum();
     Some(answer)
