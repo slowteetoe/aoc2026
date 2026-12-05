@@ -42,40 +42,28 @@ pub fn push_buttons(buttons: &Vec<&Button>) -> usize {
     val
 }
 
-pub fn push_button_display_limited(buttons: &Vec<&Button>) -> usize {
-    let mut val = 0usize;
-
-    for &b in buttons {
-        val = match b {
-            Append(v) => {
-                if val == 0 {
-                    *v
-                } else {
-                    let n = format!("{val}{v}").parse().unwrap();
-                    if n < 9999 { n } else { val }
-                }
+// this will allow values > 9999
+pub fn push_next_button(val: usize, button: &Button) -> usize {
+    match button {
+        Append(v) => {
+            if val == 0 {
+                *v
+            } else {
+                format!("{val}{v}").parse().unwrap()
             }
-            Multiply(v) => {
-                if val == 0 {
-                    0
-                } else {
-                    let n = val * *v;
-                    if n < 9999 { n } else { val }
-                }
+        }
+        Multiply(v) => {
+            if val == 0 {
+                0
+            } else {
+                val * *v
             }
-            Divide(v) => val / v,
-            Button::Replace { from, to } => {
-                let n = format!("{val}").replace(from, to).parse().unwrap();
-                if n < 9999 { n } else { val }
-            }
-            Octal => {
-                let n = format!("{val:o}").parse().unwrap();
-                if n < 9999 { n } else { val }
-            }
-            Backspace => val / 10,
-        };
+        }
+        Divide(v) => val / v,
+        Button::Replace { from, to } => format!("{val}").replace(from, to).parse().unwrap(),
+        Octal => format!("{val:o}").parse().unwrap(),
+        Backspace => val / 10,
     }
-    val
 }
 
 pub fn parse_input(input: &str) -> Vec<Button> {
@@ -120,20 +108,23 @@ pub fn part_one(input: &str) -> Option<u64> {
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    // this doesn't work - runs for a really long time....
-    // probably going to have to be recursion of some sort - something like number
-    // of unique values you can get by pressing 3 buttons is equal to number of
-    // unique values you can get by pressing 2 plus all the buttons
-    let buttons = &parse_input(input);
-    let result = (1..=12)
-        .flat_map(|k| {
-            repeat_n(buttons.iter(), k)
-                .multi_cartesian_product()
-                .map(|buttons| push_button_display_limited(&buttons))
-        })
-        .unique()
-        .sum::<usize>() as u64;
-    Some(result)
+    let buttons = parse_input(input);
+    let mut seen = [false; 10_000]; // we'll only ever see 0-9999 on the display
+    seen[0] = true;
+    let mut stack = vec![0usize];
+    let mut answer = 0u64;
+    while let Some(val) = stack.pop() {
+        answer += val as u64;
+
+        for b in &buttons {
+            let next = push_next_button(val, b);
+            if next <= 9999 && !seen[next] {
+                seen[next] = true;
+                stack.push(next);
+            }
+        }
+    }
+    Some(answer)
 }
 
 #[cfg(test)]
