@@ -75,31 +75,31 @@ fn to_octal_and_back(mut n: usize) -> usize {
     result
 }
 
+#[inline]
+fn parse_button(input: &str) -> Button {
+    let b = input.trim_start_matches("[").trim_end_matches("]");
+    let parse_num = |s: &str| s.parse::<usize>().unwrap();
+
+    match b.as_bytes()[0] {
+        b'*' => Multiply(parse_num(&b[1..])),
+        b'/' => Divide(parse_num(&b[1..])),
+        b'o' => Octal,
+        b'b' => Backspace,
+        _ => match b.split_once("->") {
+            Some((lhs, rhs)) => Button::Replace {
+                from: parse_num(lhs),
+                to: parse_num(rhs),
+            },
+            None => Append(parse_num(b)),
+        },
+    }
+}
+
 pub fn parse_input(input: &str) -> Vec<Button> {
     input
         .trim()
         .split_ascii_whitespace()
-        .map(|b| {
-            let b = b.replace("]", "");
-            let b = b.replace("[", "");
-            match b.as_bytes()[0] {
-                b'*' => Multiply(b.replace("*", "").parse::<usize>().unwrap()),
-                b'/' => Divide(b.replace("/", "").parse::<usize>().unwrap()),
-                b'o' => Octal,
-                b'b' => Backspace,
-                _ => {
-                    if b.contains("->") {
-                        let (lhs, rhs) = b.split_once("->").unwrap();
-                        Button::Replace {
-                            from: lhs.parse().unwrap(),
-                            to: rhs.parse().unwrap(),
-                        }
-                    } else {
-                        Append(b.parse().unwrap())
-                    }
-                }
-            }
-        })
+        .map(parse_button)
         .collect()
 }
 
