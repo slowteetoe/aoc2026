@@ -43,7 +43,6 @@ fn digits(n: usize) -> u32 {
     n.checked_ilog10().map_or(1, |d| d + 1)
 }
 
-#[inline]
 fn replace(val: usize, from: usize, to: usize) -> usize {
     let (from_len, to_len) = (digits(from), digits(to));
     let mut rest = val;
@@ -63,7 +62,6 @@ fn replace(val: usize, from: usize, to: usize) -> usize {
     out
 }
 
-#[inline]
 fn to_octal_and_back(mut n: usize) -> usize {
     let mut result = 0;
     let mut place = 1;
@@ -75,7 +73,6 @@ fn to_octal_and_back(mut n: usize) -> usize {
     result
 }
 
-#[inline]
 fn parse_button(input: &str) -> Button {
     let b = input.trim_start_matches("[").trim_end_matches("]");
     let parse_num = |s: &str| s.parse::<usize>().unwrap();
