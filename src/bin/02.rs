@@ -1,9 +1,4 @@
-use std::{
-    collections::{BTreeMap, HashMap},
-    iter::repeat_n,
-};
-
-use itertools::Itertools;
+use std::collections::BTreeMap;
 
 advent_of_code::solution!(2);
 
@@ -32,35 +27,18 @@ pub fn part_one(input: &str) -> Option<u64> {
     Some(process(input))
 }
 
-fn reorder_program(mut distribution: HashMap<char, usize>) -> String {
-    let d = &['r', 'o', 'y', 'g', 'b', 'v'];
-    let total_chars = distribution.values().sum();
-    // start is always the 'r'
-    let mut curr = 'r';
-    let mut out = "r".repeat(distribution[&'r']);
-    distribution.remove_entry(&'r');
-    while out.len() < total_chars {
-        // grab the next "furthest" char that has a value
-        let mut it = d.iter().cycle().skip_while(|&c| *c != curr);
-        let mut skip = 5;
-        loop {
-            let next = it.nth(skip).unwrap();
-            skip -= 1;
-            if distribution.contains_key(next) {
-                out.extend(repeat_n(next, distribution[next]));
-                distribution.remove_entry(next);
-                curr = *next;
-                break;
-            }
-        }
-    }
-    out
-}
-
 pub fn part_two(input: &str) -> Option<u64> {
-    let distribution = input.trim().chars().counts();
-    let new_program = reorder_program(distribution);
-    Some(process(&new_program))
+    // credit to guthrie https://github.com/johnhurt/Advent-2026/blob/main/src/bin/02.rs for this
+    //
+    // we don't actually need to re-order the program
+    //
+    // intuitively, given "roygbv" (6 letters)
+    // the letters on a reordered program will be sorted in order to maximize the distance
+    // - every repetition of a letter is 6 (e.g. 'r' -> 'r')
+    // - every transition from the current letter to the next letter is 5 (e.g. 'y' -> 'o')
+    // we'll transition letter groups 5 times (number of total letters minus the current one) so 5x5=25
+    // so we just need to know how large the input is (assuming all letters are present)
+    Some(((input.len() - 5) * 6 + 25) as u64)
 }
 
 #[cfg(test)]
@@ -84,12 +62,5 @@ mod tests {
     fn test_part_two(#[case] input: &str, #[case] expected: u64) {
         let result = part_two(input);
         assert_eq!(result, Some(expected));
-    }
-
-    #[rstest]
-    #[case("vrvbvg", "rvvvbg")]
-    fn test_reordering(#[case] input: &str, #[case] expected: &str) {
-        let result = reorder_program(input.chars().counts());
-        assert_eq!(result, expected);
     }
 }
