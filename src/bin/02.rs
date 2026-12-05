@@ -33,12 +33,24 @@ pub fn part_two(input: &str) -> Option<u64> {
     // we don't actually need to re-order the program
     //
     // intuitively, given "roygbv" (6 letters)
+    // If we had all 6 chars in the input, we would just need to know how large the input is
     // the letters on a reordered program will be sorted in order to maximize the distance
     // - every repetition of a letter is 6 (e.g. 'r' -> 'r')
     // - every transition from the current letter to the next letter is 5 (e.g. 'y' -> 'o')
     // we'll transition letter groups 5 times (number of total letters minus the current one) so 5x5=25
-    // so we just need to know how large the input is (assuming all letters are present)
-    Some(((input.len() - 5) * 6 + 25) as u64)
+    //
+    // Since we don't, we have to find the loss
+
+    let lowest = input
+        .trim()
+        .chars()
+        .filter_map(|c| "roygbv".find(c))
+        .filter(|&idx| idx > 0) // filter out reds
+        .min();
+
+    let loss = lowest.map_or(0, |i| 6 - i);
+
+    Some((input.len() * 6 - loss) as u64)
 }
 
 #[cfg(test)]
