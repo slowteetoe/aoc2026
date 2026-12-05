@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use crate::Button::{Append, Backspace, Divide, Multiply, Octal};
 
@@ -105,7 +105,8 @@ pub fn parse_input(input: &str) -> Vec<Button> {
 
 pub fn part_one(input: &str) -> Option<u64> {
     let buttons = parse_input(input);
-    let mut seen = HashSet::from([0usize]);
+    let mut seen = FxHashSet::default();
+    seen.insert(0usize);
     let mut candidates = vec![0usize];
 
     for _ in 0..3 {
