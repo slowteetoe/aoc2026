@@ -1,4 +1,4 @@
-use itertools::{Itertools, repeat_n};
+use std::collections::HashSet;
 
 use crate::Button::{Append, Backspace, Divide, Multiply, Octal};
 
@@ -104,16 +104,25 @@ pub fn parse_input(input: &str) -> Vec<Button> {
 }
 
 pub fn part_one(input: &str) -> Option<u64> {
-    let buttons = &parse_input(input);
-    let result = (1..=3)
-        .flat_map(|k| {
-            repeat_n(buttons.iter(), k)
-                .multi_cartesian_product()
-                .map(|buttons| push_buttons(&buttons))
-        })
-        .unique()
-        .sum::<usize>() as u64;
-    Some(result)
+    let buttons = parse_input(input);
+    let mut seen = HashSet::from([0usize]);
+    let mut candidates = vec![0usize];
+
+    for _ in 0..3 {
+        let mut next_candidates = Vec::new();
+        for &candidate in &candidates {
+            // dbg!(&candidate);
+            for b in &buttons {
+                let next = push_next_button(candidate, b);
+                if seen.insert(next) {
+                    next_candidates.push(next);
+                }
+            }
+        }
+        candidates = next_candidates;
+    }
+    // dbg!(&seen);
+    Some(seen.iter().map(|v| *v as u64).sum())
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
