@@ -17,27 +17,8 @@ pub enum Button {
 pub fn push_buttons(buttons: &Vec<&Button>) -> usize {
     let mut val = 0usize;
 
-    for &b in buttons {
-        val = match b {
-            Append(v) => {
-                if val == 0 {
-                    *v
-                } else {
-                    format!("{val}{v}").parse().unwrap()
-                }
-            }
-            Multiply(v) => {
-                if val == 0 {
-                    0
-                } else {
-                    val * *v
-                }
-            }
-            Divide(v) => val / v,
-            Button::Replace { from, to } => format!("{val}").replace(from, to).parse().unwrap(),
-            Octal => format!("{val:o}").parse().unwrap(),
-            Backspace => val / 10,
-        };
+    for &button in buttons {
+        val = push_next_button(val, button);
     }
     val
 }
@@ -45,13 +26,7 @@ pub fn push_buttons(buttons: &Vec<&Button>) -> usize {
 // this will allow values > 9999
 pub fn push_next_button(val: usize, button: &Button) -> usize {
     match button {
-        Append(v) => {
-            if val == 0 {
-                *v
-            } else {
-                format!("{val}{v}").parse().unwrap()
-            }
-        }
+        Append(v) => val * 10usize.pow(v.checked_ilog10().map_or(1, |d| d + 1)) + v,
         Multiply(v) => {
             if val == 0 {
                 0
@@ -61,9 +36,21 @@ pub fn push_next_button(val: usize, button: &Button) -> usize {
         }
         Divide(v) => val / v,
         Button::Replace { from, to } => format!("{val}").replace(from, to).parse().unwrap(),
-        Octal => format!("{val:o}").parse().unwrap(),
+        Octal => to_octal_and_back(val),
         Backspace => val / 10,
     }
+}
+
+#[inline]
+fn to_octal_and_back(mut n: usize) -> usize {
+    let mut result = 0;
+    let mut place = 1;
+    while n > 0 {
+        result += (n % 8) * place;
+        place *= 10;
+        n /= 8;
+    }
+    result
 }
 
 pub fn parse_input(input: &str) -> Vec<Button> {
