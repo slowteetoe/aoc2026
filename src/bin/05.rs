@@ -14,7 +14,7 @@ pub enum Button {
     Backspace,
 }
 
-pub fn mash(buttons: &Vec<&Button>) -> usize {
+pub fn push_buttons(buttons: &Vec<&Button>) -> usize {
     let mut val = 0usize;
 
     for &b in buttons {
@@ -36,6 +36,42 @@ pub fn mash(buttons: &Vec<&Button>) -> usize {
             Divide(v) => val / v,
             Button::Replace { from, to } => format!("{val}").replace(from, to).parse().unwrap(),
             Octal => format!("{val:o}").parse().unwrap(),
+            Backspace => val / 10,
+        };
+    }
+    val
+}
+
+pub fn push_button_display_limited(buttons: &Vec<&Button>) -> usize {
+    let mut val = 0usize;
+
+    for &b in buttons {
+        val = match b {
+            Append(v) => {
+                if val == 0 {
+                    *v
+                } else {
+                    let n = format!("{val}{v}").parse().unwrap();
+                    if n < 9999 { n } else { val }
+                }
+            }
+            Multiply(v) => {
+                if val == 0 {
+                    0
+                } else {
+                    let n = val * *v;
+                    if n < 9999 { n } else { val }
+                }
+            }
+            Divide(v) => val / v,
+            Button::Replace { from, to } => {
+                let n = format!("{val}").replace(from, to).parse().unwrap();
+                if n < 9999 { n } else { val }
+            }
+            Octal => {
+                let n = format!("{val:o}").parse().unwrap();
+                if n < 9999 { n } else { val }
+            }
             Backspace => val / 10,
         };
     }
@@ -76,7 +112,7 @@ pub fn part_one(input: &str) -> Option<u64> {
         .flat_map(|k| {
             repeat_n(buttons.iter(), k)
                 .multi_cartesian_product()
-                .map(|buttons| mash(&buttons))
+                .map(|buttons| push_buttons(&buttons))
         })
         .unique()
         .sum::<usize>() as u64;
@@ -84,7 +120,20 @@ pub fn part_one(input: &str) -> Option<u64> {
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    None
+    // this doesn't work - runs for a really long time....
+    // probably going to have to be recursion of some sort - something like number
+    // of unique values you can get by pressing 3 buttons is equal to number of
+    // unique values you can get by pressing 2 plus all the buttons
+    let buttons = &parse_input(input);
+    let result = (1..=12)
+        .flat_map(|k| {
+            repeat_n(buttons.iter(), k)
+                .multi_cartesian_product()
+                .map(|buttons| push_button_display_limited(&buttons))
+        })
+        .unique()
+        .sum::<usize>() as u64;
+    Some(result)
 }
 
 #[cfg(test)]
@@ -97,7 +146,7 @@ mod tests {
     #[case(vec![&Append(3)], 3)]
     #[case(vec![&Append(3),&Append(3)], 33)]
     fn test_pressing_buttons(#[case] buttons: Vec<&Button>, #[case] expected: usize) {
-        let result = mash(&buttons);
+        let result = push_buttons(&buttons);
         assert_eq!(result, expected)
     }
 
@@ -110,6 +159,6 @@ mod tests {
     #[test]
     fn test_part_two() {
         let result = part_two(&advent_of_code::template::read_file("examples", DAY));
-        assert_eq!(result, None);
+        assert_eq!(result, Some(35332647));
     }
 }
