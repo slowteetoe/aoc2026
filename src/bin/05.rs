@@ -9,18 +9,15 @@ pub enum Button {
     Append(usize),
     Multiply(usize),
     Divide(usize),
-    Replace { from: String, to: String },
+    Replace { from: usize, to: usize },
     Octal,
     Backspace,
 }
 
 pub fn push_buttons(buttons: &Vec<&Button>) -> usize {
-    let mut val = 0usize;
-
-    for &button in buttons {
-        val = push_next_button(val, button);
-    }
-    val
+    buttons
+        .iter()
+        .fold(0, |acc, &button| push_next_button(acc, button))
 }
 
 // this will allow values > 9999
@@ -35,10 +32,35 @@ pub fn push_next_button(val: usize, button: &Button) -> usize {
             }
         }
         Divide(v) => val / v,
-        Button::Replace { from, to } => format!("{val}").replace(from, to).parse().unwrap(),
+        Button::Replace { from, to } => replace(val, *from, *to),
         Octal => to_octal_and_back(val),
         Backspace => val / 10,
     }
+}
+
+// num digits (0 = a digit)
+fn digits(n: usize) -> u32 {
+    n.checked_ilog10().map_or(1, |d| d + 1)
+}
+
+#[inline]
+fn replace(val: usize, from: usize, to: usize) -> usize {
+    let (from_len, to_len) = (digits(from), digits(to));
+    let mut rest = val;
+    let mut len = digits(val);
+    let mut out = 0;
+
+    while len > 0 {
+        if len >= from_len && rest / 10usize.pow(len - from_len) == from {
+            out = out * 10usize.pow(to_len) + to;
+            len -= from_len;
+        } else {
+            len -= 1;
+            out = out * 10 + rest / 10usize.pow(len);
+        }
+        rest %= 10usize.pow(len);
+    }
+    out
 }
 
 #[inline]
