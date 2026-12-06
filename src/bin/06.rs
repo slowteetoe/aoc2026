@@ -1,29 +1,34 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use itertools::Itertools;
 
 advent_of_code::solution!(6);
 
 pub fn part_one(input: &str) -> Option<u64> {
-    // maybe we can just track what has the most connections?
-    let mut m = HashSet::new();
+    let mut grid = HashMap::<&str, HashSet<&str>>::new();
     input.trim().lines().for_each(|line| {
         let (num, rhs) = line.split_once("-").unwrap();
         rhs.split(",").for_each(|connection| {
-            m.insert((num, connection));
-            m.insert((connection, num));
+            grid.entry(num).or_default().insert(connection);
+            grid.entry(connection).or_default().insert(num);
         });
     });
-    let most_connected = m
-        .iter()
-        .map(|&(a, _)| a)
-        .counts()
-        .into_iter()
-        .max_by_key(|&(_, n)| n);
-
-    // 1061
-    // nope, gonna have to try something different
-    Some(most_connected.unwrap().0.parse().unwrap())
+    // dbg!(&grid);
+    // any cell with less than 4 connections is dead (it's an outside cell) - remove the outer cells one layer at a time
+    // until there's just one left
+    let mut alive: HashSet<&str> = grid.keys().copied().collect();
+    while alive.len() > 1 {
+        let remove = alive
+            .iter()
+            .copied()
+            .filter(|num| grid[num].iter().filter(|&m| alive.contains(m)).count() < 4)
+            .collect_vec();
+        for n in &remove {
+            alive.remove(*n);
+        }
+        // dbg!(&remove, &alive);
+    }
+    Some(alive.iter().next().unwrap().parse().unwrap())
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
