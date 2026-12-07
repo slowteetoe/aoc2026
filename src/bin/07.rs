@@ -1,6 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 
+use anyhow::Result;
 use itertools::Itertools;
+use strum::IntoStaticStr;
 
 use crate::Instruction::At;
 
@@ -9,7 +11,7 @@ advent_of_code::solution!(7);
 #[derive(Debug, Clone)]
 struct Point(i32, i32);
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, IntoStaticStr)]
 pub enum Instruction {
     At {
         name: String,
@@ -146,18 +148,64 @@ pub fn part_two(input: &str) -> Option<String> {
         // instructions remaining: 558, resolved size: 233
         // temporarily break here
         if instructions.len() == 558 {
-            return None;
+            break;
         }
+
         // println!(
         //     "instructions remaining: {}, resolved size: {}",
         //     instructions.len(),
         //     resolved.len()
         // );
-        if let Some(point) = resolved.get("X") {
-            return Some(format!("{},{}", point.0, point.1));
-        }
+        // doesn't seem to be point X
+        // if let Some(point) = resolved.get("X") {
+        //     return Some(format!("{},{}", point.0, point.1));
+        // }
     }
+    // visualize(&resolved);
+    dbg!(&resolved);
+
+    let mut counts: HashMap<&'static str, usize> = HashMap::new();
+    for i in &instructions {
+        *counts.entry(i.into()).or_insert(0) += 1;
+    }
+    // kinda pointless, because this is really all there _could_ be
+    // [src/bin/07.rs:174:5] counts = {
+    //     "Between": 294,
+    //     "DistanceFrom": 264,
+    // }
+    dbg!(counts);
+
     None
+}
+
+// was worth a shot, plus interesting svg writing, but nothing hidden in the points (that I can tell)
+pub fn visualize(points: &HashMap<String, Point>) -> Result<()> {
+    let min_x = points.values().map(|p| p.0).min().unwrap();
+    let max_x = points.values().map(|p| p.0).max().unwrap();
+    let min_y = points.values().map(|p| p.1).min().unwrap();
+    let max_y = points.values().map(|p| p.1).max().unwrap();
+
+    let size = (max_x - min_x).max(max_y - min_y).max(1);
+    let r = (size / 500).max(1);
+    let pad = size / 50 + r;
+
+    let mut svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {} {}">"#,
+        min_x - pad,
+        min_y - pad,
+        max_x - min_x + 2 * pad,
+        max_y - min_y + 2 * pad,
+    );
+
+    for (name, Point(x, y)) in points {
+        svg.push_str(&format!(
+            r#"<circle cx="{x}" cy="{y}" r="{r}"><title>{name}: {x},{y}</title></circle>"#
+        ));
+    }
+    svg.push_str("</svg>");
+
+    std::fs::write("day7.svg", svg)?;
+    Ok(())
 }
 
 #[cfg(test)]
