@@ -1,8 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 
-use anyhow::Result;
 use itertools::Itertools;
-use strum::IntoStaticStr;
 
 use crate::Instruction::At;
 
@@ -11,7 +9,7 @@ advent_of_code::solution!(7);
 #[derive(Debug, Clone)]
 pub struct Point(i32, i32);
 
-#[derive(Debug, Clone, IntoStaticStr)]
+#[derive(Debug, Clone)]
 pub enum Instruction {
     At {
         name: String,
@@ -54,9 +52,9 @@ fn parse_input(input: &str) -> VecDeque<Instruction> {
                     ref_a: words[1].to_owned(),
                     ref_b: words[3].to_owned(),
                 },
-                dxdy => {
+                delta => {
                     // -91,+60 from D
-                    let (dx, dy) = dxdy.split_once(",").expect("should have been a dx,dy");
+                    let (dx, dy) = delta.split_once(",").expect("should have been a dx,dy");
                     Instruction::DistanceFrom {
                         name: name.to_owned(),
                         reference: words[2].to_owned(),
@@ -213,36 +211,6 @@ fn solve(equations: &[Equation], n: usize, target: usize) -> Option<Point> {
         (row[target] - 1.0).abs() < EPSILON && (0..n).all(|c| c == target || row[c].abs() < EPSILON)
     })?;
     Some(Point(row[n].round() as i32, row[n + 1].round() as i32))
-}
-
-// was worth a shot, plus interesting svg writing, but nothing hidden in the points (that I can tell)
-pub fn visualize(points: &HashMap<String, Point>) -> Result<()> {
-    let min_x = points.values().map(|p| p.0).min().unwrap();
-    let max_x = points.values().map(|p| p.0).max().unwrap();
-    let min_y = points.values().map(|p| p.1).min().unwrap();
-    let max_y = points.values().map(|p| p.1).max().unwrap();
-
-    let size = (max_x - min_x).max(max_y - min_y).max(1);
-    let r = (size / 500).max(1);
-    let pad = size / 50 + r;
-
-    let mut svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {} {}">"#,
-        min_x - pad,
-        min_y - pad,
-        max_x - min_x + 2 * pad,
-        max_y - min_y + 2 * pad,
-    );
-
-    for (name, Point(x, y)) in points {
-        svg.push_str(&format!(
-            r#"<circle cx="{x}" cy="{y}" r="{r}"><title>{name}: {x},{y}</title></circle>"#
-        ));
-    }
-    svg.push_str("</svg>");
-
-    std::fs::write("day7.svg", svg)?;
-    Ok(())
 }
 
 #[cfg(test)]
