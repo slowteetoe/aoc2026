@@ -9,7 +9,7 @@ use crate::Instruction::At;
 advent_of_code::solution!(7);
 
 #[derive(Debug, Clone)]
-struct Point(i32, i32);
+pub struct Point(i32, i32);
 
 #[derive(Debug, Clone, IntoStaticStr)]
 pub enum Instruction {
@@ -29,6 +29,9 @@ pub enum Instruction {
         ref_b: String,
     },
 }
+
+// is it close enough to 0?
+const EPSILON: f64 = 1e-9;
 
 fn parse_input(input: &str) -> VecDeque<Instruction> {
     input
@@ -111,71 +114,105 @@ fn between(a: &Point, b: &Point) -> Point {
     Point((a.0 + b.0) / 2, (a.1 + b.1) / 2)
 }
 
-pub fn part_two(input: &str) -> Option<String> {
-    let mut instructions = parse_input(input);
-    let mut resolved = HashMap::new();
+type Equation = (Vec<(usize, f64)>, [f64; 2]);
 
-    while let Some(i) = instructions.pop_front() {
-        match &i {
-            At { name, pos } => {
-                resolved.insert(name.clone(), pos.clone());
-            }
+fn to_equations<'a>(
+    instructions: &'a VecDeque<Instruction>,
+    ids: &mut HashMap<&'a str, usize>,
+) -> Vec<Equation> {
+    let mut id_fn = |name: &'a str| {
+        let next = ids.len();
+        *ids.entry(name).or_insert(next)
+    };
+
+    instructions
+        .iter()
+        .map(|i| match i {
+            At { name, pos } => (
+                vec![(id_fn(name), 1.0)],
+                [f64::from(pos.0), f64::from(pos.1)],
+            ),
             Instruction::DistanceFrom {
                 name,
                 reference,
                 dx,
                 dy,
-            } => {
-                if let Some(ref_pt) = resolved.get(reference) {
-                    resolved.insert(name.clone(), Point(ref_pt.0 + dx, ref_pt.1 + dy));
-                } else {
-                    instructions.push_back(i.clone());
+            } => (
+                vec![(id_fn(name), 1.0), (id_fn(reference), -1.0)],
+                [f64::from(*dx), f64::from(*dy)],
+            ),
+            Instruction::Between { name, ref_a, ref_b } => (
+                vec![
+                    (id_fn(name), 2.0),
+                    (id_fn(ref_a), -1.0),
+                    (id_fn(ref_b), -1.0),
+                ],
+                [0.0, 0.0],
+            ),
+        })
+        .collect()
+}
+
+pub fn part_two(input: &str) -> Option<String> {
+    let instructions = parse_input(input);
+    let mut id_map = HashMap::new();
+    let equations = to_equations(&instructions, &mut id_map);
+    // dbg!(&equations);
+    let target = *id_map.get("X")?;
+    let Point(x, y) = solve(&equations, id_map.len(), target)?;
+    Some(format!("{x},{y}"))
+}
+
+fn solve(equations: &[Equation], n: usize, target: usize) -> Option<Point> {
+    // one row per clue, one column per place, then x and y
+    let mut m: Vec<Vec<f64>> = equations
+        .iter()
+        .map(|(terms, rhs)| {
+            let mut row = vec![0.0; n + 2];
+            for &(col, coefficient) in terms {
+                row[col] += coefficient;
+            }
+            row[n..].copy_from_slice(rhs);
+            row
+        })
+        .collect();
+
+    let mut done = 0; // rows already used as a pivot
+    // dbg!(&m);
+
+    for col in 0..n {
+        // pick the remaining row with the biggest value in this column
+        if let Some(best) =
+            (done..m.len()).max_by(|&a, &b| m[a][col].abs().total_cmp(&m[b][col].abs()))
+        {
+            if m[best][col].abs() < EPSILON {
+                continue; // no clue left for this place
+            }
+            m.swap(done, best);
+
+            // scale it so this column is exactly 1
+            let scale = m[done][col];
+            m[done].iter_mut().for_each(|v| *v /= scale);
+
+            // erase this place from every other row
+            let pivot = m[done].clone();
+            for (r, row) in m.iter_mut().enumerate() {
+                let factor = row[col];
+                if r != done && factor.abs() > EPSILON {
+                    row.iter_mut()
+                        .zip(&pivot)
+                        .for_each(|(v, p)| *v -= factor * p);
                 }
             }
-            Instruction::Between { name, ref_a, ref_b } => {
-                match (resolved.get(ref_a), resolved.get(ref_b)) {
-                    (Some(a), Some(b)) => {
-                        let mid = between(a, b);
-                        resolved.insert(name.clone(), mid);
-                    }
-                    _ => {
-                        instructions.push_back(i.clone());
-                    }
-                }
-            }
+            done += 1;
         }
-        // WTH - why do we get stuck here?!
-        // instructions remaining: 558, resolved size: 233
-        // temporarily break here
-        if instructions.len() == 558 {
-            break;
-        }
-
-        // println!(
-        //     "instructions remaining: {}, resolved size: {}",
-        //     instructions.len(),
-        //     resolved.len()
-        // );
-        // doesn't seem to be point X
-        // if let Some(point) = resolved.get("X") {
-        //     return Some(format!("{},{}", point.0, point.1));
-        // }
     }
-    // visualize(&resolved);
-    dbg!(&resolved);
 
-    let mut counts: HashMap<&'static str, usize> = HashMap::new();
-    for i in &instructions {
-        *counts.entry(i.into()).or_insert(0) += 1;
-    }
-    // kinda pointless, because this is really all there _could_ be
-    // [src/bin/07.rs:174:5] counts = {
-    //     "Between": 294,
-    //     "DistanceFrom": 264,
-    // }
-    dbg!(counts);
-
-    None
+    // find the row that mentions only the target
+    let row = m.iter().find(|row| {
+        (row[target] - 1.0).abs() < EPSILON && (0..n).all(|c| c == target || row[c].abs() < EPSILON)
+    })?;
+    Some(Point(row[n].round() as i32, row[n + 1].round() as i32))
 }
 
 // was worth a shot, plus interesting svg writing, but nothing hidden in the points (that I can tell)
