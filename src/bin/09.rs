@@ -1,6 +1,5 @@
 use std::fmt::{Display, Write};
 
-use petgraph::stable_graph::Neighbors;
 use rustc_hash::FxHashMap;
 
 advent_of_code::solution!(9);
@@ -35,20 +34,46 @@ impl Grid {
 
             (None, Some(u), Some(r), Some(d)) => match (u, r, d) {
                 ('F', _, 'F') => Some('L'),
-                ('-', '.', '.') => None,
+                ('F', _, 'L') => Some('|'),
+                ('L', '.', '.') => Some('F'),
+                ('|', '.', '.') => None, // L or |
+                ('F', '|', '.') | ('F', '.', '|') => Some('|'),
+                ('.', '.', 'L') => None, // | or F
+
                 _ => unreachable!(),
             }, // left edge
             (Some(l), None, Some(r), Some(d)) => match (l, r, d) {
                 ('F', '-', _) | ('F', '7', _) => Some('-'),
-                (_, '#', _) => Some('7'),
+                (_, '#', _) | ('F', '.', '|') | ('F', '.', 'F') => Some('7'),
                 ('F', '.', '.') => None,
-                ('#', _, _) => Some('F'),
+                ('#', _, _) | ('7', '.', '.') => Some('F'),
+                ('.', '.', '|') => None, // 7 or F
+                ('.', '.', '.') => None,
                 _ => unreachable!(),
             }, // top edge
-            (Some(l), Some(u), None, Some(d)) => todo!(), // right edge
-            (Some(l), Some(u), Some(r), None) => todo!(), // bottom edge
+            (Some(l), Some(u), None, Some(d)) => match (l, u, d) {
+                ('-', '.', '.') => None, // J or 7
+                ('F', '.', '.') => None, // - or 7
+                ('.', '7', '.') => None, // | or J
+                ('.', '|', '.') => None, // 7 or |
+                ('.', '.', '.') => None, // ???
+                ('.', '.', 'J') => None, // | or 7
+                ('-', 'J', '|') => Some('7'),
+                _ => unreachable!(),
+            }, // right edge
+            (Some(l), Some(u), Some(r), None) => match (l, u, r) {
+                ('.', '|', '.') | ('.', '.', '.') => None, // J or L or ???
+                ('L', '.', '.') => None,                   // J or -
+                ('.', '.', '#') => Some('J'),
+                ('#', '.', '.') => Some('L'),
+                ('L', '.', 'J') => Some('-'),
+                _ => unreachable!(),
+            }, // bottom edge
 
-            (Some(l), Some(u), Some(r), Some(d)) => None, // inside cell
+            (Some(l), Some(u), Some(r), Some(d)) => match (l, u, r, d) {
+                (_, _, 'F', '7') => Some('J'),
+                _ => None,
+            }, // inside cell
             // invalid states, every grid cell has 2 neighbors (corners), 3 neighbors (outside edge) or 4 for an inside cell
 
             // (None, None, None, None) => {}
@@ -61,7 +86,7 @@ impl Grid {
             _ => unreachable!(),
         };
         if let Some(c) = resolved {
-            println!("resolved {:?} to {c}", pt);
+            // println!("resolved {:?} to {c}", pt);
             self.cells.insert(pt, c);
             return true;
         }
@@ -118,25 +143,29 @@ fn parse_input(input: &str) -> Grid {
     }
 }
 
-pub fn part_one(input: &str) -> Option<u64> {
-    let mut grid = parse_input(input);
-
+fn resolve_all(grid: &mut Grid) {
     let mut resolved = 1;
     while resolved > 0 {
         resolved = 0;
         for y in 0..grid.rows {
             for x in 0..grid.cols {
-                dbg!(x, y);
+                // dbg!(x, y);
                 let this_resolved = grid.resolve((x as i32, y as i32));
                 if this_resolved {
                     resolved += 1;
                 }
             }
         }
+        println!("resolved {resolved} in this pass...");
     }
+}
+
+pub fn part_one(input: &str) -> Option<u64> {
+    let mut grid = parse_input(input);
+    resolve_all(&mut grid);
     println!("resolved everything we could");
     println!("{}", &grid);
-    None
+    Some(grid.calculate_print_time())
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
@@ -148,10 +177,43 @@ mod tests {
     use super::*;
     use rstest::rstest;
 
+    #[rstest]
+    #[case(
+        "\
+..........
+.|.F..|...
+..|....-..
+...L.F-..J
+L...#...-.
+.....-...|
+..7#L..|..
+|.........
+..||..-.-.
+..........",
+        "\
+F7F-.....7
+|||F..|L..
+..||FJL-..
+...LJF-..J
+L..7#L..-7
+F..JF-.F7|
+|F7#L..|||
+|||F...JLJ
+||||..---7
+LJLJL----J
+"
+    )]
+    fn test_resolution(#[case] input: &str, #[case] expected: &str) {
+        let mut grid = parse_input(input);
+        resolve_all(&mut grid);
+        let actual = format!("{}", grid);
+        assert_eq!(expected, &actual);
+    }
+
     #[test]
     fn test_part_one() {
         let result = part_one(&advent_of_code::template::read_file("examples", DAY));
-        assert_eq!(result, Some(1853455));
+        assert_eq!(result, Some(290521));
     }
 
     #[test]
