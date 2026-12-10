@@ -2,7 +2,142 @@ use std::fmt::{Display, Write};
 
 use rustc_hash::FxHashMap;
 
+use std::sync::LazyLock;
+
 advent_of_code::solution!(9);
+
+// Bitmask of the directions a tile connects to.
+const L: u8 = 1;
+const U: u8 = 2;
+const R: u8 = 4;
+const D: u8 = 8;
+const ALL: u8 = L | U | R | D;
+
+static TILE_TO_MASK: LazyLock<FxHashMap<char, u8>> = LazyLock::new(|| {
+    [
+        ('F', R | D),
+        ('7', L | D),
+        ('L', U | R),
+        ('J', L | U),
+        ('|', U | D),
+        ('-', L | R),
+    ]
+    .into_iter()
+    .collect()
+});
+
+static MASK_TO_TILE: LazyLock<FxHashMap<u8, char>> = LazyLock::new(|| {
+    TILE_TO_MASK
+        .iter()
+        .map(|(&tile, &mask)| (mask, tile))
+        .collect()
+});
+/// (direction bit, dx, dy, opposite direction bit)
+const DIRS: [(u8, i32, i32, u8); 4] = [(L, -1, 0, R), (U, 0, -1, D), (R, 1, 0, L), (D, 0, 1, U)];
+
+/// ORs `flag` into `bits`, returning whether anything changed.
+fn add(bits: &mut u8, flag: u8) -> bool {
+    let old = *bits;
+    *bits |= flag;
+    *bits != old
+}
+
+#[derive(Debug)]
+struct Edges {
+    width: i32,
+    height: i32,
+    blocked: Vec<bool>,
+    open: Vec<u8>,   // directions known to be connected
+    closed: Vec<u8>, // directions known to NOT be connected
+}
+
+impl Edges {
+    fn from_grid(grid: &Grid) -> Self {
+        let width = grid.cols as i32;
+        let height = grid.rows as i32;
+        let cell_count = (width * height) as usize;
+
+        let mut edges = Edges {
+            width,
+            height,
+            blocked: vec![false; cell_count],
+            open: vec![0; cell_count],
+            closed: vec![0; cell_count],
+        };
+
+        for (&(x, y), &cell) in &grid.cells {
+            let idx = edges.idx(x, y);
+            match cell {
+                '#' => edges.blocked[idx] = true,
+                '.' => {} // unknown: no edges decided yet
+                tile => {
+                    let mask = TILE_TO_MASK[&tile];
+                    edges.open[idx] = mask;
+                    edges.closed[idx] = !mask & ALL;
+                }
+            }
+        }
+        edges
+    }
+
+    fn idx(&self, x: i32, y: i32) -> usize {
+        (y * self.width + x) as usize
+    }
+
+    /// Index of the cell at (x, y), or None if it is off the board.
+    fn neighbor(&self, x: i32, y: i32) -> Option<usize> {
+        let in_bounds = (0..self.width).contains(&x) && (0..self.height).contains(&y);
+        in_bounds.then(|| self.idx(x, y))
+    }
+
+    /// Repeatedly applies the deduction rules until nothing new is learned:
+    ///   1. A connection (or lack of one) is mirrored on the neighbor's opposite side.
+    ///      The board edge and blocked cells never connect.
+    ///   2. Once a cell has 2 known connections, all its other sides are closed.
+    ///   3. Once a cell has 2 known non-connections, all its other sides are open.
+    ///
+    /// Returns false if the board contradicts itself.
+    fn propagate(&mut self) -> bool {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for y in 0..self.height {
+                for x in 0..self.width {
+                    let i = self.idx(x, y);
+                    if self.blocked[i] {
+                        continue;
+                    }
+
+                    for (dir, dx, dy, opposite) in DIRS {
+                        match self.neighbor(x + dx, y + dy) {
+                            Some(j) if !self.blocked[j] => {
+                                if self.open[i] & dir != 0 {
+                                    changed |= add(&mut self.open[j], opposite);
+                                }
+                                if self.closed[i] & dir != 0 {
+                                    changed |= add(&mut self.closed[j], opposite);
+                                }
+                            }
+                            _ => changed |= add(&mut self.closed[i], dir),
+                        }
+                    }
+
+                    let (open, closed) = (self.open[i], self.closed[i]);
+                    if open & closed != 0 || open.count_ones() > 2 || closed.count_ones() > 2 {
+                        return false;
+                    }
+                    if open.count_ones() == 2 {
+                        changed |= add(&mut self.closed[i], !open & ALL);
+                    }
+                    if closed.count_ones() == 2 {
+                        changed |= add(&mut self.open[i], !closed & ALL);
+                    }
+                }
+            }
+        }
+        true
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Grid {
@@ -12,93 +147,25 @@ pub struct Grid {
 }
 
 impl Grid {
-    // traces must always connect in EXACTLY two directions
-    pub fn resolve(&mut self, pt: (i32, i32)) -> bool {
-        if !self.cells.contains_key(&pt) || self.cells[&pt] != '.' {
-            return false;
+    /// Replaces every damaged trace whose shape is forced; the rest stay '.'.
+    fn resolve_all(&mut self) {
+        let mut edges = Edges::from_grid(self);
+        edges.propagate();
+
+        for (&(x, y), cell) in self.cells.iter_mut() {
+            let open = edges.open[edges.idx(x, y)];
+            if *cell == '.' && open.count_ones() == 2 {
+                *cell = MASK_TO_TILE[&open];
+            }
         }
-        let (x, y) = pt;
-        let neighbors = (
-            self.cells.get(&(x - 1, y)),
-            self.cells.get(&(x, y - 1)),
-            self.cells.get(&(x + 1, y)),
-            self.cells.get(&(x, y + 1)),
-        );
-        dbg!(&neighbors);
-        let resolved = match neighbors {
-            // corners (could probably do this outside this loop)
-            (None, None, Some(r), Some(d)) => Some('F'), // upper left corner
-            (None, Some(u), Some(r), None) => Some('L'), // bottom left corner
-            (Some(l), None, None, Some(d)) => Some('7'), // upper right corner
-            (Some(l), Some(u), None, None) => Some('J'), // bottom right corner
-
-            (None, Some(u), Some(r), Some(d)) => match (u, r, d) {
-                ('F', _, 'F') => Some('L'),
-                ('F', _, 'L') => Some('|'),
-                ('L', '.', '.') => Some('F'),
-                ('|', '.', '.') => None, // L or |
-                ('F', '|', '.') | ('F', '.', '|') => Some('|'),
-                ('.', '.', 'L') => None, // | or F
-
-                _ => unreachable!(),
-            }, // left edge
-            (Some(l), None, Some(r), Some(d)) => match (l, r, d) {
-                ('F', '-', _) | ('F', '7', _) => Some('-'),
-                (_, '#', _) | ('F', '.', '|') | ('F', '.', 'F') => Some('7'),
-                ('F', '.', '.') => None,
-                ('#', _, _) | ('7', '.', '.') => Some('F'),
-                ('.', '.', '|') => None, // 7 or F
-                ('.', '.', '.') => None,
-                _ => unreachable!(),
-            }, // top edge
-            (Some(l), Some(u), None, Some(d)) => match (l, u, d) {
-                ('-', '.', '.') => None, // J or 7
-                ('F', '.', '.') => None, // - or 7
-                ('.', '7', '.') => None, // | or J
-                ('.', '|', '.') => None, // 7 or |
-                ('.', '.', '.') => None, // ???
-                ('.', '.', 'J') => None, // | or 7
-                ('-', 'J', '|') => Some('7'),
-                _ => unreachable!(),
-            }, // right edge
-            (Some(l), Some(u), Some(r), None) => match (l, u, r) {
-                ('.', '|', '.') | ('.', '.', '.') => None, // J or L or ???
-                ('L', '.', '.') => None,                   // J or -
-                ('.', '.', '#') => Some('J'),
-                ('#', '.', '.') => Some('L'),
-                ('L', '.', 'J') => Some('-'),
-                _ => unreachable!(),
-            }, // bottom edge
-
-            (Some(l), Some(u), Some(r), Some(d)) => match (l, u, r, d) {
-                (_, _, 'F', '7') => Some('J'),
-                _ => None,
-            }, // inside cell
-            // invalid states, every grid cell has 2 neighbors (corners), 3 neighbors (outside edge) or 4 for an inside cell
-
-            // (None, None, None, None) => {}
-            // (Some(_), None, None, None) => todo!(),
-            // (None, Some(_), None, None) => todo!(),
-            // (None, None, Some(_), None) => todo!(),
-            // (None, None, None, Some(_)) => todo!(),
-            // (None, Some(u), None, Some(d)) => todo!(),
-            // (Some(l), None, Some(r), None) => todo!(),
-            _ => unreachable!(),
-        };
-        if let Some(c) = resolved {
-            // println!("resolved {:?} to {c}", pt);
-            self.cells.insert(pt, c);
-            return true;
-        }
-        false
     }
 
-    pub fn calculate_print_time(self) -> u64 {
+    fn calculate_print_time(&self) -> u64 {
         self.cells
             .iter()
             .filter(|(_, c)| **c != '.' && **c != '#')
             .map(|(&(x, y), c)| {
-                let cost = match c {
+                let cost: u64 = match c {
                     '|' => 2,
                     '-' => 3,
                     'F' => 5,
@@ -107,8 +174,8 @@ impl Grid {
                     'J' => 13,
                     _ => unreachable!(),
                 };
-                let pos = 1 + y + 1000 * x;
-                pos as u64 * cost as u64
+                let position_factor = 1 + y as u64 + 1000 * x as u64;
+                position_factor * cost
             })
             .sum()
     }
@@ -128,47 +195,26 @@ impl Display for Grid {
 
 fn parse_input(input: &str) -> Grid {
     let input = input.trim();
-    let mut m = FxHashMap::default();
-    let row_count = input.lines().count();
-    let col_count = input.lines().next().unwrap().len();
+    let mut cells = FxHashMap::default();
     for (row, line) in input.lines().enumerate() {
         for (col, cell) in line.chars().enumerate() {
-            m.insert((col as i32, row as i32), cell);
+            cells.insert((col as i32, row as i32), cell);
         }
     }
     Grid {
-        rows: row_count,
-        cols: col_count,
-        cells: m,
-    }
-}
-
-fn resolve_all(grid: &mut Grid) {
-    let mut resolved = 1;
-    while resolved > 0 {
-        resolved = 0;
-        for y in 0..grid.rows {
-            for x in 0..grid.cols {
-                // dbg!(x, y);
-                let this_resolved = grid.resolve((x as i32, y as i32));
-                if this_resolved {
-                    resolved += 1;
-                }
-            }
-        }
-        println!("resolved {resolved} in this pass...");
+        rows: input.lines().count(),
+        cols: input.lines().next().unwrap().len(),
+        cells,
     }
 }
 
 pub fn part_one(input: &str) -> Option<u64> {
     let mut grid = parse_input(input);
-    resolve_all(&mut grid);
-    println!("resolved everything we could");
-    println!("{}", &grid);
+    grid.resolve_all();
     Some(grid.calculate_print_time())
 }
 
-pub fn part_two(input: &str) -> Option<u64> {
+pub fn part_two(_input: &str) -> Option<u64> {
     None
 }
 
@@ -178,6 +224,23 @@ mod tests {
     use rstest::rstest;
 
     #[rstest]
+    #[case(
+        "\
+...#..
+......
+F...F.
+L..7..
+......
+...#..",
+        "\
+F-7#F7
+L.....
+F..JF.
+L..7..
+F.....
+L-J#LJ
+"
+    )]
     #[case(
         "\
 ..........
@@ -205,9 +268,8 @@ LJLJL----J
     )]
     fn test_resolution(#[case] input: &str, #[case] expected: &str) {
         let mut grid = parse_input(input);
-        resolve_all(&mut grid);
-        let actual = format!("{}", grid);
-        assert_eq!(expected, &actual);
+        grid.resolve_all();
+        assert_eq!(expected, format!("{grid}"));
     }
 
     #[test]
@@ -257,7 +319,6 @@ LJLJL----J
     )]
     fn test_print_times(#[case] input: &str, #[case] expected: u64) {
         let grid = parse_input(input);
-        let result = grid.calculate_print_time();
-        assert_eq!(result, expected);
+        assert_eq!(grid.calculate_print_time(), expected);
     }
 }
