@@ -1,5 +1,7 @@
 advent_of_code::solution!(11);
 
+use rayon::prelude::*;
+
 #[derive(Debug)]
 enum Instruction {
     AccPlusX { x: i64, cond: Option<GuardClause> },
@@ -90,7 +92,6 @@ fn parse_input(input: &str) -> Vec<Instruction> {
                         cond: parse_condition(&parts[5..]),
                     }
                 }
-                _ => unimplemented!(),
             }
         })
         .collect()
@@ -120,7 +121,31 @@ pub fn part_one(input: &str) -> Option<i64> {
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    None
+    // you just know brute force is going to be too slow... but let's try it anyhow...
+    // this seems problematic and we're probably supposed to collapse this down to a math equation somehow...
+    // min = 6221700
+    // max = > 100_000_000 (so far)
+    let instructions = parse_input(input);
+    let producers_of_2026: Vec<i64> = (6221500..100_000_000_000)
+        .into_par_iter()
+        .map(|seed| {
+            let mut p = Program::new(seed);
+            for i in &instructions {
+                p.apply(i);
+            }
+            if p.accumulator == 2026 {
+                Some(seed)
+            } else {
+                None
+            }
+        })
+        .flatten()
+        .collect();
+    dbg!(
+        &producers_of_2026.iter().min().unwrap(),
+        &producers_of_2026.iter().max().unwrap()
+    );
+    Some(producers_of_2026.len() as u64)
 }
 
 #[cfg(test)]
@@ -136,6 +161,6 @@ mod tests {
     #[test]
     fn test_part_two() {
         let result = part_two(&advent_of_code::template::read_file("examples", DAY));
-        assert_eq!(result, None);
+        assert_eq!(result, Some(40));
     }
 }
