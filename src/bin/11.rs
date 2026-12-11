@@ -1,5 +1,7 @@
 advent_of_code::solution!(11);
 
+use std::collections::BTreeSet;
+
 use rayon::prelude::*;
 
 #[derive(Debug)]
@@ -12,6 +14,15 @@ enum Instruction {
 enum GuardClause {
     AccGreaterThan(i64),
     AccLessThan(i64),
+}
+
+impl GuardClause {
+    fn fires(&self, acc: i64) -> bool {
+        match self {
+            GuardClause::AccGreaterThan(val) => acc > *val,
+            GuardClause::AccLessThan(val) => acc < *val,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -110,6 +121,55 @@ fn parse_condition(parts: &[&str]) -> Option<GuardClause> {
     }
 }
 
+// try running it backwards?
+fn run_in_reverse(instructions: &[Instruction], target: i64) -> BTreeSet<i64> {
+    let mut cur = BTreeSet::from([target]);
+    for (idx, instr) in instructions.iter().rev().enumerate() {
+        let mut next = BTreeSet::new();
+        for &y in &cur {
+            match instr {
+                // reverse to figure out how we got here...
+                Instruction::AccPlusX { x, cond: None } => {
+                    next.insert(y - x);
+                }
+                Instruction::XMinusAcc { x, cond: None } => {
+                    next.insert(x - y);
+                }
+                Instruction::AccPlusX {
+                    x,
+                    cond: Some(guard),
+                } => {
+                    let prev = y - x;
+                    if guard.fires(prev) {
+                        next.insert(prev);
+                    }
+                    if !guard.fires(y) {
+                        // guard didn't fire
+                        next.insert(y);
+                    }
+                }
+                Instruction::XMinusAcc {
+                    x,
+                    cond: Some(guard),
+                } => {
+                    //
+                    let a = x - y;
+                    if guard.fires(a) {
+                        next.insert(a);
+                    }
+                    if !guard.fires(y) {
+                        // didnt' fire
+                        next.insert(y);
+                    }
+                }
+            }
+        }
+        cur = next;
+        dbg!(idx, &cur.len());
+    }
+    cur
+}
+
 pub fn part_one(input: &str) -> Option<i64> {
     let instructions = parse_input(input);
     // dbg!(&instructions);
@@ -121,30 +181,11 @@ pub fn part_one(input: &str) -> Option<i64> {
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    // you just know brute force is going to be too slow... but let's try it anyhow...
-    // this seems problematic and we're probably supposed to collapse this down to a math equation somehow...
-    // min = 6221700
-    // max = > 100_000_000 (so far)
     let instructions = parse_input(input);
-    let (count, min, max) = (6221500i64..100_000_000_000)
-        .into_par_iter()
-        .filter(|&seed| {
-            let mut p = Program::new(seed);
-            for i in &instructions {
-                p.apply(i);
-            }
-            p.accumulator == 2026
-        })
-        .fold(
-            || (0u64, i64::MAX, i64::MIN),
-            |(c, lo, hi), s| (c + 1, lo.min(s), hi.max(s)),
-        )
-        .reduce(
-            || (0u64, i64::MAX, i64::MIN),
-            |a, b| (a.0 + b.0, a.1.min(b.1), a.2.max(b.2)),
-        );
-    dbg!(&count, &min, &max);
-    Some(count)
+    let answer = run_in_reverse(&instructions, 2026);
+    // nope, running in reverse takes way too long also
+    // [src/bin/11.rs:168:9] &cur.len() = 1_935_731_303 after about 6 mins...
+    Some(answer.len() as u64)
 }
 
 #[cfg(test)]
