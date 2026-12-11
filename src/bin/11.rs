@@ -126,26 +126,25 @@ pub fn part_two(input: &str) -> Option<u64> {
     // min = 6221700
     // max = > 100_000_000 (so far)
     let instructions = parse_input(input);
-    let producers_of_2026: Vec<i64> = (6221500..100_000_000_000)
+    let (count, min, max) = (6221500i64..100_000_000_000)
         .into_par_iter()
-        .map(|seed| {
+        .filter(|&seed| {
             let mut p = Program::new(seed);
             for i in &instructions {
                 p.apply(i);
             }
-            if p.accumulator == 2026 {
-                Some(seed)
-            } else {
-                None
-            }
+            p.accumulator == 2026
         })
-        .flatten()
-        .collect();
-    dbg!(
-        &producers_of_2026.iter().min().unwrap(),
-        &producers_of_2026.iter().max().unwrap()
-    );
-    Some(producers_of_2026.len() as u64)
+        .fold(
+            || (0u64, i64::MAX, i64::MIN),
+            |(c, lo, hi), s| (c + 1, lo.min(s), hi.max(s)),
+        )
+        .reduce(
+            || (0u64, i64::MAX, i64::MIN),
+            |a, b| (a.0 + b.0, a.1.min(b.1), a.2.max(b.2)),
+        );
+    dbg!(&count, &min, &max);
+    Some(count)
 }
 
 #[cfg(test)]
