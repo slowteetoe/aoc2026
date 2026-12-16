@@ -42,7 +42,7 @@ fn add(bits: &mut u8, flag: u8) -> bool {
     *bits != old
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Edges {
     width: i32,
     height: i32,
@@ -71,8 +71,10 @@ impl Edges {
                 '#' => edges.blocked[idx] = true,
                 '.' => {} // unknown: no edges decided yet
                 tile => {
-                    let mask = TILE_TO_MASK[&tile];
-                    edges.open[idx] = mask;
+                    let mask = TILE_TO_MASK
+                        .get(&tile)
+                        .unwrap_or_else(|| panic!("should have had a key for '{tile}'"));
+                    edges.open[idx] = *mask;
                     edges.closed[idx] = !mask & ALL;
                 }
             }
@@ -137,6 +139,72 @@ impl Edges {
         }
         true
     }
+
+    fn solve(mut self) -> Option<Edges> {
+        if !self.propagate() || self.has_subloop() {
+            return None;
+        }
+        // find the first cell with an undecided side
+        let Some(i) = (0..self.open.len())
+            .find(|&i| !self.blocked[i] && self.open[i] | self.closed[i] != ALL)
+        else {
+            return Some(self); // everytihng decided
+        };
+
+        let undecided = ALL & !(self.open[i] | self.closed[i]);
+        let dir = undecided.isolate_lowest_one(); // lowest undecided side
+
+        // guess that it's connected, on a copy
+        let mut guess = self.clone();
+        guess.open[i] |= dir;
+        if let Some(solved) = guess.solve() {
+            return Some(solved);
+        }
+        // if that failed it must be "not connected"
+        self.closed[i] |= dir;
+        self.solve()
+    }
+
+    // there must be one continuous loop, no subloops
+    fn has_subloop(&self) -> bool {
+        fn find(parent: &mut [usize], mut i: usize) -> usize {
+            while parent[i] != i {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            i
+        }
+
+        let n = self.open.len();
+        let total = self.blocked.iter().filter(|&&b| !b).count();
+        let mut parent: Vec<usize> = (0..n).collect();
+
+        // group cells into components by their known connections (right and down cover every edge)
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let i = self.idx(x, y);
+                for (dir, dx, dy, _) in [DIRS[2], DIRS[3]] {
+                    if self.open[i] & dir == 0 {
+                        continue;
+                    }
+                    if let Some(j) = self.neighbor(x + dx, y + dy) {
+                        let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                        parent[a] = b;
+                    }
+                }
+            }
+        }
+
+        // a component where every cell has 2 connections is a closed loop
+        let mut size = vec![0usize; n];
+        let mut closed = vec![true; n];
+        for i in (0..n).filter(|&i| !self.blocked[i]) {
+            let root = find(&mut parent, i);
+            size[root] += 1;
+            closed[root] &= self.open[i].count_ones() == 2;
+        }
+        (0..n).any(|r| closed[r] && size[r] > 0 && size[r] < total)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -151,13 +219,26 @@ impl Grid {
     fn resolve_all(&mut self) {
         let mut edges = Edges::from_grid(self);
         edges.propagate();
+        self.fill_in(&edges);
+    }
 
+    fn fill_in(&mut self, edges: &Edges) {
         for (&(x, y), cell) in self.cells.iter_mut() {
             let open = edges.open[edges.idx(x, y)];
             if *cell == '.' && open.count_ones() == 2 {
                 *cell = MASK_TO_TILE[&open];
             }
         }
+    }
+
+    fn resolve_with_backtracking(&mut self) {
+        // start filling in possibilities, backtracking when we find something that doesn't work
+        let solution = Edges::from_grid(self)
+            .solve()
+            .expect("should have been a solution for the grid");
+        self.fill_in(&solution);
+
+        // dbg!("{:?}", self);
     }
 
     fn calculate_print_time(&self) -> u64 {
@@ -214,8 +295,11 @@ pub fn part_one(input: &str) -> Option<u64> {
     Some(grid.calculate_print_time())
 }
 
-pub fn part_two(_input: &str) -> Option<u64> {
-    None
+pub fn part_two(input: &str) -> Option<u64> {
+    let mut grid = parse_input(input);
+    grid.resolve_with_backtracking();
+
+    Some(grid.calculate_print_time())
 }
 
 #[cfg(test)]
@@ -320,5 +404,31 @@ LJLJL----J
     fn test_print_times(#[case] input: &str, #[case] expected: u64) {
         let grid = parse_input(input);
         assert_eq!(grid.calculate_print_time(), expected);
+    }
+
+    #[rstest]
+    #[case(
+        "\
+F-7#F7
+L.....
+F..JF.
+L..7..
+F.....
+L-J#LJ
+",
+        "\
+F-7#F7
+L7|FJ|
+FJLJFJ
+L7F7L7
+FJ|L7|
+L-J#LJ
+"
+    )]
+    fn test_resolving_with_backtracking(#[case] input: &str, #[case] expected: &str) {
+        let mut grid = parse_input(input);
+        grid.resolve_with_backtracking();
+        let answer = format!("{}", grid);
+        assert_eq!(expected, answer);
     }
 }
