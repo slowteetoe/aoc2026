@@ -144,6 +144,20 @@ fn pack_points(pts: &[(i32, i32)]) -> u64 {
     packed
 }
 
+fn unpack_points(packed: u64) -> Vec<(i32, i32)> {
+    let len = (packed >> 60) as usize;
+    debug_assert!((2..=5).contains(&len));
+
+    (0..len)
+        .map(|i| {
+            let shift = i * 12;
+            let x = ((packed >> shift) & 0x3F) as i32;
+            let y = ((packed >> (shift + 6)) & 0x3F) as i32;
+            (x, y)
+        })
+        .collect()
+}
+
 const N: (i32, i32) = (0, -1);
 const E: (i32, i32) = (1, 0);
 const S: (i32, i32) = (0, 1);
@@ -152,12 +166,12 @@ const W: (i32, i32) = (-1, 0);
 pub fn part_two(input: &str) -> Option<u64> {
     // ugh. broadcast mode
     let mazes = parse_input(input);
-    for maze_group in mazes {
+    for mut maze_group in mazes {
         // think we're going to have to find the state across all N- mazes
         // so starting is hash?(m1.robot, m2.robot, ... mn.robot), goal is hash?(m1.shelter, m2.shelter, ... mn.shelter)
         // and then figure out where each N S E W transition will go for each state
         // bfs?
-        let n = maze_group.len();
+
         let start = pack_points(
             maze_group
                 .iter()
@@ -179,9 +193,21 @@ pub fn part_two(input: &str) -> Option<u64> {
 
         while !queue.is_empty() {
             let u = queue.pop_front().unwrap();
+            let unpacked = unpack_points(u);
+            let mut new_points = vec![];
             for (dx, dy) in &[N, S, E, W] {
-                // figure out what state would result from taking that direction across each maze
-                let candidate = pack_points(&[(0, 0), (0, 0), (0, 0)]); // todo
+                for (idx, maze) in maze_group.iter_mut().enumerate() {
+                    // figure out what state would result from taking that direction across each maze
+                    let new_pos = (unpacked[idx].0 + dx, unpacked[idx].1 + dy);
+                    if maze.open.contains(&new_pos) {
+                        new_points.push(new_pos); // move was valid on this maze
+                    } else {
+                        new_points.push(unpacked[idx]); // there wasn't an open space in this maze, it stayed put
+                    }
+                }
+
+                let candidate = pack_points(&new_points); // todo
+                dbg!(&candidate);
                 if candidate == goal {
                     println!("solution found! {:?}", visited);
                 }
@@ -191,7 +217,6 @@ pub fn part_two(input: &str) -> Option<u64> {
                 }
             }
         }
-
         dbg!(&start, &goal);
     }
     None
@@ -216,6 +241,6 @@ mod tests {
     #[test]
     fn test_part_two() {
         let result = part_two(&advent_of_code::template::read_file("examples", DAY));
-        assert_eq!(result, None);
+        assert_eq!(result, Some(21 * 16 * 34));
     }
 }
