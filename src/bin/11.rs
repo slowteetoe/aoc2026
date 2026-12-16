@@ -182,10 +182,11 @@ pub fn part_one(input: &str) -> Option<i64> {
 
 pub fn part_two(input: &str) -> Option<u64> {
     let instructions = parse_input(input);
-    let answer = run_in_reverse(&instructions, 2026);
+    // let answer = run_in_reverse(&instructions, 2026);
     // nope, running in reverse takes way too long also
     // [src/bin/11.rs:168:9] &cur.len() = 1_935_731_303 after about 6 mins...
-    Some(answer.len() as u64)
+    // Some(answer.len() as u64)
+    None
 }
 
 #[cfg(test)]
