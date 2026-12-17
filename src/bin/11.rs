@@ -1,9 +1,5 @@
 advent_of_code::solution!(11);
 
-use std::collections::BTreeSet;
-
-use rayon::prelude::*;
-
 #[derive(Debug)]
 enum Instruction {
     AccPlusX { x: i64, cond: Option<GuardClause> },
@@ -14,15 +10,6 @@ enum Instruction {
 enum GuardClause {
     AccGreaterThan(i64),
     AccLessThan(i64),
-}
-
-impl GuardClause {
-    fn fires(&self, acc: i64) -> bool {
-        match self {
-            GuardClause::AccGreaterThan(val) => acc > *val,
-            GuardClause::AccLessThan(val) => acc < *val,
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -121,53 +108,101 @@ fn parse_condition(parts: &[&str]) -> Option<GuardClause> {
     }
 }
 
-// try running it backwards?
-fn run_in_reverse(instructions: &[Instruction], target: i64) -> BTreeSet<i64> {
-    let mut cur = BTreeSet::from([target]);
-    for (idx, instr) in instructions.iter().rev().enumerate() {
-        let mut next = BTreeSet::new();
-        for &y in &cur {
-            match instr {
-                // reverse to figure out how we got here...
-                Instruction::AccPlusX { x, cond: None } => {
-                    next.insert(y - x);
-                }
-                Instruction::XMinusAcc { x, cond: None } => {
-                    next.insert(x - y);
-                }
-                Instruction::AccPlusX {
-                    x,
-                    cond: Some(guard),
-                } => {
-                    let prev = y - x;
-                    if guard.fires(prev) {
-                        next.insert(prev);
-                    }
-                    if !guard.fires(y) {
-                        // guard didn't fire
-                        next.insert(y);
-                    }
-                }
-                Instruction::XMinusAcc {
-                    x,
-                    cond: Some(guard),
-                } => {
-                    //
-                    let a = x - y;
-                    if guard.fires(a) {
-                        next.insert(a);
-                    }
-                    if !guard.fires(y) {
-                        // didnt' fire
-                        next.insert(y);
-                    }
-                }
+// [low, high) and number of seeds
+type Pieces = Vec<((i64, i64), u128)>;
+
+const SEED_LO: i64 = -(1 << 40);
+const SEED_HI: i64 = 1 << 40;
+
+/// Sort piece boundaries, add up overlapping counts, and merge equal neighbours.
+fn merge(pieces: Pieces) -> Pieces {
+    let mut events: Vec<(i64, i128)> = Vec::with_capacity(pieces.len() * 2);
+    for ((lo, hi), c) in pieces {
+        events.push((lo, c as i128));
+        events.push((hi, -(c as i128)));
+    }
+    events.sort_unstable_by_key(|e| e.0);
+
+    let mut out: Pieces = Vec::new();
+    let mut height = 0i128;
+    let mut i = 0;
+    while i < events.len() {
+        let pos = events[i].0;
+        while i < events.len() && events[i].0 == pos {
+            height += events[i].1;
+            i += 1;
+        }
+        if height > 0 && i < events.len() {
+            let end = events[i].0;
+            if let Some(last) = out.last_mut()
+                && last.0.1 == pos
+                && last.1 == height as u128
+            {
+                last.0.1 = end;
+                continue;
+            }
+            out.push(((pos, end), height as u128));
+        }
+    }
+    out
+}
+
+/// Number of seeds whose final accumulator is `target`.
+fn count_seeds(instructions: &[Instruction], target: i64) -> u128 {
+    let mut pieces: Pieces = vec![((SEED_LO, SEED_HI), 1)]; // every seed once
+
+    for instr in instructions {
+        let (x, cond, reflect) = match instr {
+            Instruction::AccPlusX { x, cond } => (*x, cond, false),
+            Instruction::XMinusAcc { x, cond } => (*x, cond, true),
+        };
+        // values where the guard fires
+        let (low, high) = match cond {
+            None => (i64::MIN, i64::MAX),
+            Some(GuardClause::AccGreaterThan(n)) => (*n + 1, i64::MAX),
+            Some(GuardClause::AccLessThan(n)) => (i64::MIN, *n),
+        };
+
+        let mut next: Pieces = Vec::with_capacity(pieces.len() * 2 + 2);
+        for &((lo, hi), count) in &pieces {
+            // part below the guard region: unchanged
+            let below_hi = hi.min(low);
+            if lo < below_hi {
+                next.push(((lo, below_hi), count));
+            }
+            // part above the guard region: unchanged
+            let above_lo = lo.max(high);
+            if above_lo < hi {
+                next.push(((above_lo, hi), count));
+            }
+            // part inside the guard region: shifted or mirrored
+            let (a, b) = (lo.max(low), hi.min(high));
+            if a < b {
+                let moved = if reflect {
+                    (x - b + 1, x - a + 1) // v -> x - v reverses the interval
+                } else {
+                    (a + x, b + x)
+                };
+                next.push((moved, count));
             }
         }
-        cur = next;
-        dbg!(idx, &cur.len());
+        pieces = merge(next);
+
+        // seeds are never created or destroyed
+        debug_assert_eq!(
+            pieces
+                .iter()
+                .map(|((lo, hi), c)| (hi - lo) as u128 * *c)
+                .sum::<u128>(),
+            (SEED_HI - SEED_LO) as u128
+        );
     }
-    cur
+
+    pieces
+        .iter()
+        .filter(|((lo, hi), _)| (*lo..*hi).contains(&target))
+        .map(|(_, c)| *c)
+        .sum()
 }
 
 pub fn part_one(input: &str) -> Option<i64> {
@@ -180,13 +215,10 @@ pub fn part_one(input: &str) -> Option<i64> {
     Some(program.accumulator)
 }
 
-pub fn part_two(input: &str) -> Option<u64> {
+pub fn part_two(input: &str) -> Option<u128> {
     let instructions = parse_input(input);
-    // let answer = run_in_reverse(&instructions, 2026);
-    // nope, running in reverse takes way too long also
-    // [src/bin/11.rs:168:9] &cur.len() = 1_935_731_303 after about 6 mins...
-    // Some(answer.len() as u64)
-    None
+    Some(count_seeds(&instructions, 2026))
+    // 1819027215676 is too low
 }
 
 #[cfg(test)]
