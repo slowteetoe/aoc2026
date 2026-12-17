@@ -126,6 +126,31 @@ pub fn part_one(input: &str) -> Option<u64> {
         .product();
     Some(answer)
 }
+const BITS: u32 = 8; // bits per coordinate
+const MASK: u128 = (1 << BITS) - 1;
+
+fn pack_points(points: &[Point]) -> u128 {
+    debug_assert!(
+        points.len() * 2 * BITS as usize <= 128,
+        "too many robots for a u128"
+    );
+    points.iter().fold(0u128, |acc, &(x, y)| {
+        debug_assert!(x >= 0 && y >= 0 && x as u128 <= MASK && y as u128 <= MASK);
+        (acc << (2 * BITS)) | ((x as u128) << BITS) | (y as u128)
+    })
+}
+
+fn unpack_points(mut packed: u128, n: usize) -> Vec<Point> {
+    let mut points = vec![(0, 0); n];
+    for p in points.iter_mut().rev() {
+        let y = (packed & MASK) as i32;
+        packed >>= BITS;
+        let x = (packed & MASK) as i32;
+        packed >>= BITS;
+        *p = (x, y);
+    }
+    points
+}
 
 const N: (i32, i32) = (0, -1);
 const E: (i32, i32) = (1, 0);
@@ -133,19 +158,32 @@ const S: (i32, i32) = (0, 1);
 const W: (i32, i32) = (-1, 0);
 
 fn broadcast_steps(group: &[Maze]) -> Option<u64> {
-    let start: Vec<Point> = group.iter().map(|m| m.robot.unwrap()).collect();
-    let goal: Vec<Point> = group.iter().map(|m| m.shelter.unwrap()).collect();
+    let start = pack_points(
+        group
+            .iter()
+            .map(|m| m.robot.unwrap())
+            .collect::<Vec<Point>>()
+            .as_slice(),
+    );
+    let goal = pack_points(
+        group
+            .iter()
+            .map(|m| m.shelter.unwrap())
+            .collect::<Vec<Point>>()
+            .as_slice(),
+    );
 
     if start == goal {
         return Some(0);
     }
 
-    let mut visited: FxHashSet<Vec<Point>> = FxHashSet::default();
-    let mut queue: VecDeque<(Vec<Point>, u64)> = VecDeque::new(); // track depth
-    visited.insert(start.clone());
+    let mut visited: FxHashSet<u128> = FxHashSet::default();
+    let mut queue: VecDeque<(u128, u64)> = VecDeque::new(); // track depth
+    visited.insert(start);
     queue.push_back((start, 0));
 
-    while let Some((current, depth)) = queue.pop_front() {
+    while let Some((packed, depth)) = queue.pop_front() {
+        let current = unpack_points(packed, group.len());
         for (dx, dy) in [N, S, E, W] {
             let candidate: Vec<Point> = group
                 .iter()
@@ -160,11 +198,12 @@ fn broadcast_steps(group: &[Maze]) -> Option<u64> {
                 })
                 .collect();
 
-            if candidate == goal {
+            let key = pack_points(&candidate);
+            if key == goal {
                 return Some(depth + 1); // one more instruction than the state we popped
             }
-            if visited.insert(candidate.clone()) {
-                queue.push_back((candidate, depth + 1));
+            if visited.insert(key) {
+                queue.push_back((key, depth + 1));
             }
         }
     }
