@@ -2,6 +2,7 @@ use std::collections::{HashSet, VecDeque};
 
 use itertools::Itertools;
 use petgraph::{algo::astar, graphmap::UnGraphMap};
+use rustc_hash::FxHashSet;
 
 advent_of_code::solution!(10);
 
@@ -139,7 +140,7 @@ fn broadcast_steps(group: &[Maze]) -> Option<u64> {
         return Some(0);
     }
 
-    let mut visited: HashSet<Vec<Point>> = HashSet::new();
+    let mut visited: FxHashSet<Vec<Point>> = FxHashSet::default();
     let mut queue: VecDeque<(Vec<Point>, u64)> = VecDeque::new(); // track depth
     visited.insert(start.clone());
     queue.push_back((start, 0));
