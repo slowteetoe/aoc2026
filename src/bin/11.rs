@@ -220,6 +220,7 @@ pub fn part_two(input: &str) -> Option<u128> {
     let instructions = parse_input(input);
     Some(count_seeds(&instructions, 2026))
     // 1819027215676 is too low
+    // 188454573667360
 }
 
 #[cfg(test)]
