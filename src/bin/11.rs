@@ -111,8 +111,8 @@ fn parse_condition(parts: &[&str]) -> Option<GuardClause> {
 // [low, high) and number of seeds
 type Pieces = Vec<((i64, i64), u128)>;
 
-const SEED_LO: i64 = -(1 << 40);
-const SEED_HI: i64 = 1 << 40;
+const SEED_LO: i64 = -(1 << 50);
+const SEED_HI: i64 = 1 << 50;
 
 /// Sort piece boundaries, add up overlapping counts, and merge equal neighbours.
 fn merge(pieces: Pieces) -> Pieces {
@@ -152,7 +152,7 @@ fn count_seeds(instructions: &[Instruction], target: i64) -> u128 {
     let mut pieces: Pieces = vec![((SEED_LO, SEED_HI), 1)]; // every seed once
 
     for instr in instructions {
-        let (x, cond, reflect) = match instr {
+        let (x, cond, flip) = match instr {
             Instruction::AccPlusX { x, cond } => (*x, cond, false),
             Instruction::XMinusAcc { x, cond } => (*x, cond, true),
         };
@@ -175,11 +175,12 @@ fn count_seeds(instructions: &[Instruction], target: i64) -> u128 {
             if above_lo < hi {
                 next.push(((above_lo, hi), count));
             }
+
             // part inside the guard region: shifted or mirrored
             let (a, b) = (lo.max(low), hi.min(high));
             if a < b {
-                let moved = if reflect {
-                    (x - b + 1, x - a + 1) // v -> x - v reverses the interval
+                let moved = if flip {
+                    (x - b + 1, x - a + 1) // v -> x - v flips the interval
                 } else {
                     (a + x, b + x)
                 };
@@ -188,7 +189,7 @@ fn count_seeds(instructions: &[Instruction], target: i64) -> u128 {
         }
         pieces = merge(next);
 
-        // seeds are never created or destroyed
+        // should always be the same number of seeds
         debug_assert_eq!(
             pieces
                 .iter()
